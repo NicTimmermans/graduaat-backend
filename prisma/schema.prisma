@@ -1,0 +1,237 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider   = "prisma-client"
+  engineType = "client"
+  output     = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  User
+  Admin
+}
+
+enum Ability {
+  Strength
+  Dexterity
+  Constitution
+  Intelligence
+  Wisdom
+  Charisma
+}
+
+enum MagicSchool {
+  Abjuration
+  Conjuration
+  Divination
+  Enchantment
+  Evocation
+  Illusion
+  Necromancy
+  Transmutation
+}
+
+enum ActionEconomy {
+  FreeAction
+  Action
+  BonusAction
+  ActionBonusAction
+  Reaction
+  Passive
+}
+
+model User {
+  id           String        @id @unique @default(uuid()) @db.Uuid
+  email        String        @unique @db.VarChar(255)
+  password     String
+  username     String
+  role         Role          @default(User)
+  sessions     Session[]
+  characters   Character[]
+  appointments Appointment[]
+}
+
+model Session {
+  id          String   @id @unique @default(uuid()) @db.Uuid
+  activeFrom  DateTime @default(now())
+  activeUntil DateTime
+  userId      String   @db.Uuid
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Race {
+  id          String      @id @unique @default(uuid()) @db.Uuid
+  name        String
+  description String
+  characters  Character[]
+}
+
+model Skill {
+  id                 String             @id @unique @default(uuid()) @db.Uuid
+  name               String
+  ability            Ability
+  skillProficiencies SkillProficiency[]
+}
+
+model Spell {
+  id            String        @id @unique @default(uuid()) @db.Uuid
+  name          String
+  description   String
+  spellLevel    Int           @default(0)
+  magicSchool   MagicSchool
+  actionEconomy ActionEconomy
+  classSpells   ClassSpell[]
+}
+
+model Feature {
+  id                        String                     @id @unique @default(uuid()) @db.Uuid
+  name                      String
+  description               String
+  allowChoiceOption         Boolean                    @default(false)
+  actionEconomy             ActionEconomy
+  characterFeatureDecisions CharacterFeatureDecision[]
+  classFeatures             ClassFeature[]
+  featureChoiceOptions      FeatureChoiceOption[]
+}
+
+model FeatureChoice {
+  id                   String                @id @unique @default(uuid()) @db.Uuid
+  name                 String
+  description          String
+  numberOfChoices      Int                   @default(1)
+  classFeatureChoices  ClassFeatureChoice[]
+  featureChoiceOptions FeatureChoiceOption[]
+}
+
+model Class {
+  id                  String               @id @unique @default(uuid()) @db.Uuid
+  name                String
+  description         String
+  customText          String
+  subclassChoiceLevel Int                  @default(1)
+  superClassId        String?              @db.Uuid
+  superClass          Class?               @relation("ClassHierarchy", fields: [superClassId], references: [id], onDelete: SetNull)
+  subClasses          Class[]              @relation("ClassHierarchy")
+  classSpells         ClassSpell[]
+  classFeatures       ClassFeature[]
+  classFeatureChoices ClassFeatureChoice[]
+  characterClasses    CharacterClass[]
+}
+
+model Character {
+  id                 String                     @id @unique @default(uuid()) @db.Uuid
+  name               String
+  description        String
+  level              Int                        @default(0)
+  experience         Int                        @default(0)
+  hitPoints          Int                        @default(10)
+  armorClass         Int                        @default(10)
+  strength           Int                        @default(10)
+  dexterity          Int                        @default(10)
+  constitution       Int                        @default(10)
+  intelligence       Int                        @default(10)
+  wisdom             Int                        @default(10)
+  charisma           Int                        @default(10)
+  userId             String                     @db.Uuid
+  user               User                       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  raceId             String                     @db.Uuid
+  race               Race                       @relation(fields: [raceId], references: [id], onDelete: Restrict)
+  appointments       Appointment[]
+  featureDecisions   CharacterFeatureDecision[]
+  skillProficiencies SkillProficiency[]
+  characterClasses   CharacterClass[]
+}
+
+model Appointment {
+  id          String     @id @unique @default(uuid()) @db.Uuid
+  title       String
+  description String
+  date        DateTime
+  userId      String     @db.Uuid
+  user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  characterId String?    @db.Uuid
+  character   Character? @relation(fields: [characterId], references: [id], onDelete: SetNull)
+}
+
+model CharacterFeatureDecision {
+  id          String    @id @unique @default(uuid()) @db.Uuid
+  characterId String    @db.Uuid
+  character   Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  featureId   String    @db.Uuid
+  feature     Feature   @relation(fields: [featureId], references: [id], onDelete: Cascade)
+
+  @@unique([characterId, featureId])
+}
+
+model FeatureChoiceOption {
+  id              String        @id @unique @default(uuid()) @db.Uuid
+  featureChoiceId String        @db.Uuid
+  featureChoice   FeatureChoice @relation(fields: [featureChoiceId], references: [id], onDelete: Cascade)
+  featureId       String        @db.Uuid
+  feature         Feature       @relation(fields: [featureId], references: [id], onDelete: Restrict)
+
+  @@unique([featureChoiceId, featureId])
+}
+
+model SkillProficiency {
+  id          String    @id @unique @default(uuid()) @db.Uuid
+  isExpertise Boolean
+  characterId String    @db.Uuid
+  character   Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  skillId     String    @db.Uuid
+  skill       Skill     @relation(fields: [skillId], references: [id], onDelete: Restrict)
+
+  @@unique([characterId, skillId])
+}
+
+model ClassSpell {
+  id              String @id @unique @default(uuid()) @db.Uuid
+  obtainedAtLevel Int
+  classId         String @db.Uuid
+  class           Class  @relation(fields: [classId], references: [id], onDelete: Cascade)
+  spellId         String @db.Uuid
+  spell           Spell  @relation(fields: [spellId], references: [id], onDelete: Cascade)
+
+  @@unique([classId, spellId])
+}
+
+model ClassFeature {
+  id              String  @id @unique @default(uuid()) @db.Uuid
+  obtainedAtLevel Int
+  classId         String  @db.Uuid
+  class           Class   @relation(fields: [classId], references: [id], onDelete: Cascade)
+  featureId       String  @db.Uuid
+  feature         Feature @relation(fields: [featureId], references: [id], onDelete: Cascade)
+
+  @@unique([classId, featureId])
+}
+
+model ClassFeatureChoice {
+  id              String        @id @unique @default(uuid()) @db.Uuid
+  obtainedAtLevel Int
+  classId         String        @db.Uuid
+  class           Class         @relation(fields: [classId], references: [id], onDelete: Cascade)
+  featureChoiceId String        @db.Uuid
+  featureChoice   FeatureChoice @relation(fields: [featureChoiceId], references: [id], onDelete: Cascade)
+
+  @@unique([classId, featureChoiceId])
+}
+
+model CharacterClass {
+  id          String    @id @unique @default(uuid()) @db.Uuid
+  characterId String    @db.Uuid
+  character   Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  classId     String    @db.Uuid
+  class       Class     @relation(fields: [classId], references: [id], onDelete: Restrict)
+
+  @@unique([characterId, classId])
+}
